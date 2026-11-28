@@ -106,8 +106,12 @@ class MultiAccountTest {
     @Test void validatesProviderCredentialsAndRemotePaths() throws Exception {
         assertThrows(IllegalArgumentException.class,()->Provider.S3.parameters(Map.of("access_key_id","a")));
         assertEquals("true",Provider.S3.parameters(Map.of()).get("env_auth"));
-        assertThrows(IllegalArgumentException.class,()->Provider.S3_COMPATIBLE.parameters(Map.of("endpoint","file:///tmp")));
-        assertEquals("Other",Provider.S3_COMPATIBLE.parameters(Map.of("endpoint","https://s3.example.test")).get("provider"));
+        assertThrows(IllegalArgumentException.class,()->Provider.S3_COMPATIBLE.parameters(Map.of("endpoint","file:///tmp", "access_key_id","provider-key", "secret_access_key","provider-secret")));
+        assertThrows(IllegalArgumentException.class,()->Provider.S3_COMPATIBLE.parameters(Map.of("endpoint","https://s3.example.test")));
+        var compatible = Provider.S3_COMPATIBLE.parameters(Map.of("endpoint","https://s3.example.test", "access_key_id","provider-key", "secret_access_key","provider-secret"));
+        assertEquals("Other",compatible.get("provider"));
+        assertEquals("false",compatible.get("env_auth"));
+        assertFalse(Provider.S3_COMPATIBLE.fields().stream().anyMatch(f -> f.label().contains("AWS")));
         assertThrows(IllegalArgumentException.class,()->new CloudAccount(UUID.randomUUID().toString(),"A",Provider.S3,""));
         assertThrows(IllegalArgumentException.class,()->new CloudAccount(UUID.randomUUID().toString(),"A",Provider.GOOGLE,"../private"));
         assertThrows(IllegalArgumentException.class,()->Provider.SFTP.parameters(Map.of("host","example.test","user","me","port","22","known_hosts_file",temp.resolve("missing").toString())));

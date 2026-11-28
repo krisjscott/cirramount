@@ -45,7 +45,7 @@ To build an amd64 Debian package from this checkout, run `scripts/package-deb.sh
 | --- | --- |
 | Google Drive | A Google Desktop app OAuth client, then browser consent. Use **Google app setup…** to import downloaded client JSON once. The sign-in button opens browser consent directly. |
 | Amazon S3 | Browser sign-in through AWS CLI, followed by bucket selection; or bucket/prefix, region and access key/secret. Leave both keys blank to use an existing AWS credential profile or role. |
-| S3-compatible storage | Bucket/prefix, HTTP(S) endpoint, optional region, and keys or the AWS credential chain. Uses rclone's generic `Other` provider and path-style addressing. |
+| Other S3-compatible storage | Bucket/prefix, HTTP(S) endpoint, optional region, and the API key pair issued by that storage provider. Uses rclone's generic `Other` provider and path-style addressing; it never loads an AWS credential profile by default. |
 | Microsoft OneDrive | Browser authorization, then the account/drive choices returned by rclone. Optional custom app client. |
 | Dropbox | Browser authorization; optional custom app client. |
 | WebDAV | URL, vendor (`other`, `nextcloud`, `owncloud`), username and password/app password as required by the server. |
@@ -58,6 +58,8 @@ Provider policies, permissions and endpoint compatibility still apply. This rele
 The source build's **Sign in with AWS** option uses [AWS CLI v2.32+ browser login](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html). The AWS identity needs permission for local development (`SignInLocalDevelopmentAccess` for IAM users/roles), `s3:ListAllMyBuckets` to show owned buckets in the picker, and `s3:ListBucket` plus object permissions to use the selected bucket. Buckets shared from another account may need the manual path. The CLI opens the browser and stores a short-lived session under `~/.aws`; CirraMount stores only the generated profile name and chosen bucket in its connection. Use **Sign in with AWS** again if the session expires. CirraMount's Remove/Delete local data actions do not remove AWS CLI profiles or its shared sign-in cache.
 
 Amazon S3 is AWS's object storage. S3-compatible storage is another service or server implementing the S3 API, such as a private S3 server. It needs that service's endpoint and credentials; AWS console sign-in does not authorize it.
+
+Do not enter an AWS root or IAM console password into CirraMount. For Amazon S3, choose the **Amazon S3** provider and complete AWS's own browser sign-in; AWS returns temporary credentials to its CLI profile. The **Other S3-compatible storage** form accepts only that provider's S3 API endpoint and key pair.
 
 ### Google app setup
 

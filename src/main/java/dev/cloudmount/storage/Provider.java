@@ -5,7 +5,7 @@ import java.util.*;
 public enum Provider {
     GOOGLE("Google Drive", "drive", true),
     S3("Amazon S3", "s3", false),
-    S3_COMPATIBLE("S3-compatible storage", "s3", false),
+    S3_COMPATIBLE("Other S3-compatible storage", "s3", false),
     ONEDRIVE("Microsoft OneDrive", "onedrive", true),
     DROPBOX("Dropbox", "dropbox", true),
     WEBDAV("WebDAV", "webdav", false),
@@ -45,10 +45,14 @@ public enum Provider {
                             f("client_secret", "Google client secret", "", true, false));
             case ONEDRIVE, DROPBOX ->
                     List.of(f("client_id", "App client ID (optional)", "", false, false), f("client_secret", "App client secret (optional)", "", true, false));
-            case S3, S3_COMPATIBLE ->
-                    List.of(f("access_key_id", "Access key ID (blank uses AWS credential chain)", "", true, false), f("secret_access_key", "Secret access key", "", true, false),
-                            f("session_token", "Session token (optional)", "", true, false), f("region", "Region", this == S3 ? "us-east-1" : "", false, false),
-                            f("endpoint", "Endpoint URL", "", false, this == S3_COMPATIBLE), f("profile", "AWS profile (optional)", "", false, false));
+            case S3 ->
+                    List.of(f("access_key_id", "AWS access key ID (optional with a profile)", "", true, false), f("secret_access_key", "AWS secret access key", "", true, false),
+                            f("session_token", "AWS session token (optional)", "", true, false), f("region", "AWS Region", "us-east-1", false, false),
+                            f("endpoint", "Custom AWS endpoint (optional)", "", false, false), f("profile", "AWS profile (optional)", "", false, false));
+            case S3_COMPATIBLE ->
+                    List.of(f("access_key_id", "Storage provider access key ID", "", true, true), f("secret_access_key", "Storage provider secret key", "", true, true),
+                            f("session_token", "Provider session token (optional)", "", true, false), f("region", "Region (if required by provider)", "", false, false),
+                            f("endpoint", "Storage provider S3 endpoint URL", "", false, true));
             case WEBDAV ->
                     List.of(f("url", "WebDAV URL", "https://", false, true), f("vendor", "Vendor (other / nextcloud / owncloud)", "other", false, true), f("user", "Username", "", false, false), f("pass", "Password or app password", "", true, false));
             case SFTP ->
@@ -68,13 +72,17 @@ public enum Provider {
             if (!value.isBlank()) params.put(f.key(), value);
         }
         if (this == GOOGLE) params.put("scope", "drive");
-        if (this == S3 || this == S3_COMPATIBLE) {
-            params.put("provider", this == S3 ? "AWS" : "Other");
+        if (this == S3) {
+            params.put("provider", "AWS");
             boolean key = params.containsKey("access_key_id"), secret = params.containsKey("secret_access_key");
             if (key != secret)
-                throw new IllegalArgumentException("Supply both S3 access key and secret, or leave both blank for the AWS credential chain.");
+                throw new IllegalArgumentException("Supply both AWS access key and secret, or leave both blank for an existing AWS profile or role.");
             params.put("env_auth", Boolean.toString(!key));
-            if (this == S3_COMPATIBLE) params.put("force_path_style", "true");
+        }
+        if (this == S3_COMPATIBLE) {
+            params.put("provider", "Other");
+            params.put("env_auth", "false");
+            params.put("force_path_style", "true");
         }
         if (params.containsKey("endpoint")) url(params.get("endpoint"));
         if (this == WEBDAV) url(params.get("url"));

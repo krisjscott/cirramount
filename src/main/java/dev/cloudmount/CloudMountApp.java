@@ -258,7 +258,7 @@ public final class CloudMountApp extends Application {
         Button start = button("Add your first storage", "primary", this::add);
         VBox emptyState = new VBox(18, heading, intro, start);
         emptyState.getStyleClass().add("empty-state");
-        details.getChildren().setAll(emptyState, wrap("Google Drive · Amazon S3 · S3-compatible storage · OneDrive · Dropbox · WebDAV · SFTP", "help"));
+        details.getChildren().setAll(emptyState, wrap("Google Drive · Amazon S3 · Other S3-compatible storage · OneDrive · Dropbox · WebDAV · SFTP", "help"));
     }
 
     private void show(CloudAccount a) {
@@ -514,7 +514,11 @@ public final class CloudMountApp extends Application {
         dialog.setTitle("Connect " + a.name());
         Map<String, TextInputControl> inputs = new LinkedHashMap<>();
         VBox fields = new VBox(14);
-        fields.getChildren().add(wrap(a.provider().oauth() ? "Continue in your browser. You can use CirraMount without entering a custom app client ID or secret." : "These credentials are saved privately for this connection. They are never placed in command arguments.", "muted"));
+        fields.getChildren().add(wrap(a.provider().oauth()
+                ? "Continue in your browser. You can use CirraMount without entering a custom app client ID or secret."
+                : a.provider() == Provider.S3_COMPATIBLE
+                ? "For AWS buckets, cancel and add Amazon S3 to use browser sign-in. For another provider, enter its S3 endpoint and API key pair. AWS console passwords do not work here."
+                : "These credentials are saved privately for this connection. They are never placed in command arguments.", "muted"));
         VBox customClient = new VBox(14);
         for (var f : a.provider().fields()) {
             TextInputControl input = f.secret() ? new PasswordField() : new TextField(f.initial());

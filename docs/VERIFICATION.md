@@ -25,6 +25,8 @@ The current source build adds an Amazon S3 console sign-in route using AWS CLI v
 
 AWS CLI is not installed on this test host, so a real browser login, AWS profile refresh, live bucket listing and live S3 mount have not been exercised. The published 0.2.0 Debian package predates this source update. Real use requires an AWS identity with local-development and S3 permissions.
 
+The S3-compatible setup now labels its fields for the non-AWS provider and requires that provider's explicit API key pair and endpoint. It no longer offers the AWS credential chain or profile in that form. The local S3-compatible HTTP fixture still passes with its own synthetic keys; saved connections are not rewritten.
+
 ## Boundaries
 
 Real Google, Microsoft and Dropbox consent/token exchange, actual cloud transfers, AWS IAM permissions, arbitrary S3-compatible endpoints and live SFTP host-key/authentication behavior require user accounts/servers and were not exercised. SFTP fields and host-key-file validation are implemented; the seven forms do not expose every rclone advanced option.
