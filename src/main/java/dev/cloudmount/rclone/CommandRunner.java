@@ -7,6 +7,7 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 public final class CommandRunner {
+    public static final String CLEAN_AWS_ENV = "CIRRAMOUNT_CLEAN_AWS_ENV";
     public static void requireSuccess(Result result, String action) throws IOException {
         if (result.exitCode != 0) throw new IOException(action + " failed. " + redact(result.output));
     }
@@ -20,7 +21,11 @@ public final class CommandRunner {
         ProcessBuilder builder = new ProcessBuilder(args).redirectErrorStream(true);
         // Do not inherit another application's rclone remotes, passwords or overrides.
         builder.environment().keySet().removeIf(key -> key.startsWith("RCLONE_"));
-        builder.environment().putAll(env);
+        boolean cleanAws = env.containsKey(CLEAN_AWS_ENV);
+        if (cleanAws) builder.environment().keySet().removeIf(key -> key.startsWith("AWS_"));
+        env.forEach((key, value) -> {
+            if (!key.equals(CLEAN_AWS_ENV) && !(cleanAws && key.startsWith("AWS_"))) builder.environment().put(key, value);
+        });
         Process process = builder.start();
         process.getOutputStream().close();
         return process;

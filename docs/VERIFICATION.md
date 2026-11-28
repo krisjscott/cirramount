@@ -19,6 +19,12 @@ An isolated Xvfb walkthrough used **eight synthetic profiles**, including two Go
 
 The previous single-provider browser success/error template was checked at desktop/narrow widths. Real local OAuth failure callbacks verify escaped provider text. The current wording is provider-neutral.
 
+## AWS sign-in source update
+
+The current source build adds an Amazon S3 console sign-in route using AWS CLI v2.32+, followed by a bucket picker. A synthetic AWS CLI fixture verifies version gating, bucket parsing, Region selection, private profile-only rclone configuration, and rejection of a bucket that cannot be read. The full Maven suite passes: 41 tests, zero failures or errors, with two opt-in FUSE tests skipped.
+
+AWS CLI is not installed on this test host, so a real browser login, AWS profile refresh, live bucket listing and live S3 mount have not been exercised. The published 0.2.0 Debian package predates this source update. Real use requires an AWS identity with local-development and S3 permissions.
+
 ## Boundaries
 
 Real Google, Microsoft and Dropbox consent/token exchange, actual cloud transfers, AWS IAM permissions, arbitrary S3-compatible endpoints and live SFTP host-key/authentication behavior require user accounts/servers and were not exercised. SFTP fields and host-key-file validation are implemented; the seven forms do not expose every rclone advanced option.

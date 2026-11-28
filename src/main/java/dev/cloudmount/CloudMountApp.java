@@ -293,7 +293,8 @@ public final class CloudMountApp extends Application {
             actions.setAlignment(Pos.CENTER_LEFT);
             connectionState.setText(configured.get() ? "Account connected" : "Connect this account to enable mounting.");
             connectionState.getStyleClass().setAll("muted");
-            Button connect = button(a.provider() == Provider.GOOGLE ? "Sign in with Google" : a.provider().oauth() ? "Sign in with " + a.provider() : "Configure connection", "google-signin", () -> configure(a));
+            boolean awsLogin = a.provider() == Provider.S3 && AwsS3SignIn.savedProfile(paths).isPresent();
+            Button connect = button(a.provider() == Provider.GOOGLE ? "Sign in with Google" : awsLogin ? "Sign in with AWS" : a.provider().oauth() ? "Sign in with " + a.provider() : "Configure connection", "google-signin", () -> configure(a));
             connect.setMaxWidth(Double.MAX_VALUE);
             connect.disableProperty().bind(busy.or(owned));
             Button verify = button("Check connection", "quiet", () -> verify(a));
@@ -389,7 +390,7 @@ public final class CloudMountApp extends Application {
     }
 
     private void add() {
-        Dialog<CloudAccount> dialog = new Dialog<>();
+        Dialog<AddStorage> dialog = new Dialog<>();
         theme(dialog);
         dialog.initOwner(stage);
         dialog.setTitle("Add storage");
@@ -398,28 +399,91 @@ public final class CloudMountApp extends Application {
         ComboBox<Provider> provider = new ComboBox<>(FXCollections.observableArrayList(Provider.values()));
         provider.setValue(Provider.GOOGLE);
         provider.setMaxWidth(Double.MAX_VALUE);
+        Label providerHelp = wrap("", "help");
+        provider.valueProperty().addListener((o, old, current) -> providerHelp.setText(current == null ? "Choose a provider." : switch (current) {
+            case S3 -> "Amazon S3 is AWS storage. Sign in with AWS to choose a bucket, or use an access key.";
+            case S3_COMPATIBLE -> "For another S3 API provider, enter its endpoint and credentials. AWS sign-in does not apply.";
+            default -> "Choose the provider that holds your files.";
+        }));
+        providerHelp.setText("Choose the provider that holds your files.");
         TextField path = new TextField();
         path.setPromptText("S3: bucket/prefix · other providers: optional folder");
+        CheckBox awsSignIn = new CheckBox("Sign in with AWS, then choose a bucket");
+        awsSignIn.setSelected(true);
+        awsSignIn.visibleProperty().bind(provider.valueProperty().isEqualTo(Provider.S3));
+        awsSignIn.managedProperty().bind(awsSignIn.visibleProperty());
+        VBox pathField = field("Bucket or remote folder", path);
+        pathField.visibleProperty().bind(provider.valueProperty().isEqualTo(Provider.S3).and(awsSignIn.selectedProperty()).not());
+        pathField.managedProperty().bind(pathField.visibleProperty());
+        TextField awsRegion = new TextField("us-east-1");
+        VBox regionField = field("AWS sign-in Region", awsRegion);
+        regionField.visibleProperty().bind(provider.valueProperty().isEqualTo(Provider.S3).and(awsSignIn.selectedProperty()));
+        regionField.managedProperty().bind(regionField.visibleProperty());
+        Label signHelp = wrap("AWS browser sign-in requires AWS CLI v2.32+ and an AWS identity allowed for local development.", "help");
+        signHelp.visibleProperty().bind(regionField.visibleProperty());
+        signHelp.managedProperty().bind(signHelp.visibleProperty());
+        Hyperlink awsCliGuide = new Hyperlink("AWS CLI setup guide");
+        awsCliGuide.setOnAction(e -> getHostServices().showDocument("https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html"));
+        awsCliGuide.visibleProperty().bind(regionField.visibleProperty());
+        awsCliGuide.managedProperty().bind(awsCliGuide.visibleProperty());
         Label error = wrap("", "help");
-        VBox form = new VBox(14, field("Connection name", name), field("Provider", provider), field("Bucket or remote folder", path), wrap("Choose separate local folders for each connection. Credentials are entered in the next step.", "help"), error);
+        VBox form = new VBox(14, field("Connection name", name), field("Provider", provider), providerHelp, awsSignIn,
+                regionField, pathField, signHelp, awsCliGuide, error);
         form.setPrefWidth(440);
         dialog.getDialogPane().setContent(form);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.NEXT);
         ((Button) dialog.getDialogPane().lookupButton(ButtonType.NEXT)).addEventFilter(javafx.event.ActionEvent.ACTION, e -> {
             try {
-                new CloudAccount(UUID.randomUUID().toString(), name.getText(), provider.getValue(), path.getText());
+                boolean signIn = provider.getValue() == Provider.S3 && awsSignIn.isSelected();
+                new CloudAccount(UUID.randomUUID().toString(), name.getText(), provider.getValue(), signIn ? "placeholder-bucket" : path.getText());
+                if (signIn && !awsRegion.getText().strip().matches("[a-z0-9-]{3,40}"))
+                    throw new IllegalArgumentException("Enter an AWS Region, such as us-east-1.");
             } catch (Exception x) {
                 error.setText(x.getMessage());
                 e.consume();
             }
         });
-        dialog.setResultConverter(b -> b == ButtonType.NEXT ? new CloudAccount(UUID.randomUUID().toString(), name.getText(), provider.getValue(), path.getText()) : null);
-        dialog.showAndWait().ifPresent(a -> task("Adding connection…", () -> accounts.add(a.name(), a.provider(), a.remotePath()), created -> {
-            accountList.getItems().add(created);
-            accountList.getSelectionModel().select(created);
-            message("Connection added. Configure " + created.provider() + " to continue.", false);
-            Platform.runLater(() -> configure(created));
-        }));
+        dialog.setResultConverter(b -> b == ButtonType.NEXT ? new AddStorage(name.getText(), provider.getValue(), path.getText(),
+                provider.getValue() == Provider.S3 && awsSignIn.isSelected(), awsRegion.getText().strip()) : null);
+        dialog.showAndWait().ifPresent(draft -> {
+            if (draft.awsSignIn()) {
+                task("Signing in with AWS…", () -> new AwsS3SignIn().signIn(draft.region()),
+                        session -> chooseAwsBucket(draft.name(), session));
+                return;
+            }
+            task("Adding connection…", () -> accounts.add(draft.name(), draft.provider(), draft.path()), created -> {
+                accountList.getItems().add(created);
+                accountList.getSelectionModel().select(created);
+                message("Connection added. Configure " + created.provider() + " to continue.", false);
+                Platform.runLater(() -> configure(created));
+            });
+        });
+    }
+
+    private record AddStorage(String name, Provider provider, String path, boolean awsSignIn, String region) {
+    }
+
+    private void chooseAwsBucket(String name, AwsS3SignIn.Session session) {
+        if (session.buckets().isEmpty()) {
+            message("AWS sign-in succeeded, but no S3 buckets were returned for this identity.", true);
+            return;
+        }
+        ChoiceDialog<AwsS3SignIn.Bucket> picker = new ChoiceDialog<>(session.buckets().getFirst(), session.buckets());
+        theme(picker);
+        picker.initOwner(stage);
+        picker.setTitle("Choose Amazon S3 bucket");
+        picker.setHeaderText("Choose the bucket to mount");
+        picker.setContentText("Available S3 buckets:");
+        picker.showAndWait().ifPresent(bucket -> {
+            task("Checking " + bucket.name() + "…", () -> {
+                var signer = new AwsS3SignIn();
+                return signer.connect(accounts, name, session, bucket, MountSettings.defaults(accounts.root()).rcloneBinary());
+            }, created -> {
+                accountList.getItems().add(created);
+                accountList.getSelectionModel().select(created);
+                message(created.name() + " connected to " + bucket.name() + ". Choose a local folder and mount.", false);
+            });
+        });
     }
 
     private void configure(CloudAccount a) {
@@ -427,18 +491,41 @@ public final class CloudMountApp extends Application {
             connect(a, a.provider().parameters(Map.of()));
             return;
         }
+        if (a.provider() == Provider.S3) {
+            try {
+                var profile = AwsS3SignIn.savedProfile(accounts.paths(a));
+                if (profile.isPresent()) {
+                    var saved = profile.get();
+                    task("Signing in with AWS…", () -> {
+                        new AwsS3SignIn().refresh(saved);
+                        return null;
+                    },
+                            session -> message(a.name() + " AWS sign-in refreshed.", false));
+                    return;
+                }
+            } catch (Exception e) {
+                message(e.getMessage(), true);
+                return;
+            }
+        }
         Dialog<Map<String, String>> dialog = new Dialog<>();
         theme(dialog);
         dialog.initOwner(stage);
         dialog.setTitle("Connect " + a.name());
         Map<String, TextInputControl> inputs = new LinkedHashMap<>();
         VBox fields = new VBox(14);
-        fields.getChildren().add(wrap(a.provider().oauth() ? "Complete provider authorization in your browser. Additional account or drive choices will appear here if needed." : "These credentials are saved privately for this connection. They are never placed in command arguments.", "muted"));
+        fields.getChildren().add(wrap(a.provider().oauth() ? "Continue in your browser. You can use CirraMount without entering a custom app client ID or secret." : "These credentials are saved privately for this connection. They are never placed in command arguments.", "muted"));
+        VBox customClient = new VBox(14);
         for (var f : a.provider().fields()) {
             TextInputControl input = f.secret() ? new PasswordField() : new TextField(f.initial());
             if (f.secret()) input.setText(f.initial());
             inputs.put(f.key(), input);
-            fields.getChildren().add(field(f.label(), input));
+            (a.provider().oauth() ? customClient : fields).getChildren().add(field(f.label(), input));
+        }
+        if (a.provider().oauth()) {
+            TitledPane advanced = new TitledPane("Custom app client (optional)", customClient);
+            advanced.setExpanded(false);
+            fields.getChildren().add(advanced);
         }
         Label error = wrap("", "help");
         fields.getChildren().add(error);
@@ -528,7 +615,8 @@ public final class CloudMountApp extends Application {
     private void verify(CloudAccount a) {
         String engine = binary.getText().strip();
         task("Checking " + a.name() + "…", () -> {
-            var r = new CommandRunner().run(List.of(engine, "lsf", a.remote(), "--dirs-only", "--max-depth", "1", "--config", accounts.paths(a).credentials().toString(), "--contimeout", "10s", "--timeout", "20s", "--retries", "1"), Map.of(), Duration.ofSeconds(40));
+            var r = new CommandRunner().run(List.of(engine, "lsf", a.remote(), "--dirs-only", "--max-depth", "1", "--config", accounts.paths(a).credentials().toString(), "--contimeout", "10s", "--timeout", "20s", "--retries", "1"),
+                    AwsS3SignIn.commandEnvironment(accounts.paths(a)), Duration.ofSeconds(40));
             CommandRunner.requireSuccess(r, "Connection check");
             return null;
         }, v -> {
@@ -549,7 +637,8 @@ public final class CloudMountApp extends Application {
     }
 
     private void remove(CloudAccount a) {
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "Remove '" + a.name() + "' and its saved credentials? Cloud files and local cache will be kept.", ButtonType.CANCEL, ButtonType.OK);
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "Remove '" + a.name() + "' and its saved credentials? Cloud files and local cache will be kept."
+                + awsLoginRetention(a), ButtonType.CANCEL, ButtonType.OK);
         theme(confirm);
         confirm.initOwner(stage);
         if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) task("Removing connection…", () -> {
@@ -567,7 +656,8 @@ public final class CloudMountApp extends Application {
         confirm.initOwner(stage);
         confirm.setTitle("Delete local connection data");
         confirm.setHeaderText("Delete local data for '" + a.name() + "'?");
-        confirm.setContentText("This removes the saved connection, credentials, settings, state and its identifiable cache. Any unuploaded files in that cache will be lost. Cloud provider files and the local mount folder are kept. A custom cache folder may retain older cache namespaces.");
+        confirm.setContentText("This removes the saved connection, credentials, settings, state and its identifiable cache. Any unuploaded files in that cache will be lost. Cloud provider files and the local mount folder are kept. A custom cache folder may retain older cache namespaces."
+                + awsLoginRetention(a));
         confirm.getButtonTypes().setAll(ButtonType.CANCEL, ButtonType.OK);
         if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK)
             task("Deleting local data for " + a.name() + "…", () -> {
@@ -579,6 +669,15 @@ public final class CloudMountApp extends Application {
                 accountList.getItems().remove(a);
                 message("Local data deleted for " + a.name() + ". Cloud files and mount folder kept.", false);
             });
+    }
+
+    private String awsLoginRetention(CloudAccount a) {
+        try {
+            return a.provider() == Provider.S3 && AwsS3SignIn.savedProfile(accounts.paths(a)).isPresent()
+                    ? " AWS CLI sign-in profiles and cache under ~/.aws are kept; manage them separately with AWS CLI." : "";
+        } catch (java.io.IOException e) {
+            return "";
+        }
     }
 
     private MountSettings draft() {

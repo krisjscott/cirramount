@@ -12,7 +12,7 @@ sudo apt install ./cirramount_0.2.0_amd64.deb
 cirramount
 ```
 
-The package bundles Java 25, JavaFX and rclone. A desktop launcher is also installed. `apt` installs the declared Linux libraries and `fuse3` dependency.
+The package bundles Java 25, JavaFX and rclone. A desktop launcher is also installed. `apt` installs the declared Linux libraries and `fuse3` dependency. The published 0.2.0 package predates the AWS browser sign-in flow described below; use a current source build for that flow.
 
 ## Run from source
 
@@ -36,7 +36,7 @@ To build an amd64 Debian package from this checkout, run `scripts/package-deb.sh
 ## Add connections
 
 1. Select **Add storage**, give the connection a name and choose a provider. Multiple connections can use the same provider.
-2. For S3, enter a bucket, optionally followed by a prefix, such as `backups/laptop`. For other providers the remote folder is optional.
+2. For Amazon S3, choose **Sign in with AWS, then choose a bucket** or turn it off to enter a bucket/prefix such as `backups/laptop` and configure access keys or an existing credential profile. S3-compatible storage requires a bucket and its provider endpoint. For other providers the remote folder is optional.
 3. Connect through the provider form. OAuth providers open browser consent; additional provider choices appear in a dialog when needed. Setup can be cancelled and has a five-minute timeout per engine operation.
 4. Choose an empty local mount folder and a separate cache folder. Save settings, then **Mount**.
 5. Select another connection to configure or mount it. Each connection has its own credentials, settings, cache namespace, transfer statistics and recovery state.
@@ -44,7 +44,7 @@ To build an amd64 Debian package from this checkout, run `scripts/package-deb.sh
 | Provider | Connection details |
 | --- | --- |
 | Google Drive | A Google Desktop app OAuth client, then browser consent. Use **Google app setup…** to import downloaded client JSON once. The sign-in button opens browser consent directly. |
-| Amazon S3 | Bucket/prefix, region and access key/secret; optional session token. Leave both keys blank to use the AWS credential chain, with an optional named profile. |
+| Amazon S3 | Browser sign-in through AWS CLI, followed by bucket selection; or bucket/prefix, region and access key/secret. Leave both keys blank to use an existing AWS credential profile or role. |
 | S3-compatible storage | Bucket/prefix, HTTP(S) endpoint, optional region, and keys or the AWS credential chain. Uses rclone's generic `Other` provider and path-style addressing. |
 | Microsoft OneDrive | Browser authorization, then the account/drive choices returned by rclone. Optional custom app client. |
 | Dropbox | Browser authorization; optional custom app client. |
@@ -53,11 +53,17 @@ To build an amd64 Debian package from this checkout, run `scripts/package-deb.sh
 
 Provider policies, permissions and endpoint compatibility still apply. This release offers these seven setup types; it does not expose every backend or advanced flag available in rclone. S3-compatible services with special signing/addressing requirements may need additional integration. SFTP authentication and host verification must already be valid for that server.
 
+### Amazon S3 browser sign-in
+
+The source build's **Sign in with AWS** option uses [AWS CLI v2.32+ browser login](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html). The AWS identity needs permission for local development (`SignInLocalDevelopmentAccess` for IAM users/roles), `s3:ListAllMyBuckets` to show owned buckets in the picker, and `s3:ListBucket` plus object permissions to use the selected bucket. Buckets shared from another account may need the manual path. The CLI opens the browser and stores a short-lived session under `~/.aws`; CirraMount stores only the generated profile name and chosen bucket in its connection. Use **Sign in with AWS** again if the session expires. CirraMount's Remove/Delete local data actions do not remove AWS CLI profiles or its shared sign-in cache.
+
+Amazon S3 is AWS's object storage. S3-compatible storage is another service or server implementing the S3 API, such as a private S3 server. It needs that service's endpoint and credentials; AWS console sign-in does not authorize it.
+
 ### Google app setup
 
 Create a Google Cloud project, enable Drive API, configure consent and create an OAuth client of type **Desktop app**. If in testing, add each signing-in Google account to the test-user list. See the [official client guide](https://rclone.org/drive/#making-your-own-client-id).
 
-Import the downloaded JSON with **Google app setup…**. Only `installed` Desktop credentials are accepted. Alternatively provision `CLOUDMOUNT_GOOGLE_CLIENT_ID` and `CLOUDMOUNT_GOOGLE_CLIENT_SECRET`. The sign-in button uses environment credentials, private `google-oauth.json`, or the client from the legacy Google account, in that order, with the selected account client as a fallback. It does not open client ID/secret fields. If app setup is missing, the app gives a one-time setup message; **Google app setup…** remains available separately. This release requires your own Google OAuth client. Google verification/test-user restrictions still apply.
+Import the downloaded JSON with **Google app setup…**. Only `installed` Desktop credentials are accepted. Alternatively provision `CLOUDMOUNT_GOOGLE_CLIENT_ID` and `CLOUDMOUNT_GOOGLE_CLIENT_SECRET`. The sign-in button uses environment credentials, private `google-oauth.json`, or the client from the legacy Google account, in that order, with the selected account client as a fallback. It does not open client ID/secret fields. If app setup is missing, the app gives a one-time setup message; **Google app setup…** remains available separately. This release requires your own Google OAuth client. Google verification of the app's consent screen or website does not automatically provide a Desktop OAuth client or fill these values; a public build must include the app owner's Desktop client configuration to avoid asking each user to provide one.
 
 Full Drive scope enables ordinary file reads, uploads, renames and deletes. No real account credentials ship with the app. OneDrive and Dropbox can use rclone's built-in client or custom app credentials.
 

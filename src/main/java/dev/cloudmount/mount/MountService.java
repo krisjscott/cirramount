@@ -3,6 +3,7 @@ package dev.cloudmount.mount;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.cloudmount.config.*;
 import dev.cloudmount.rclone.*;
+import dev.cloudmount.storage.AwsS3SignIn;
 import dev.cloudmount.transfer.*;
 
 import java.io.IOException;
@@ -191,7 +192,10 @@ public final class MountService {
         command.addAll(List.of("--daemon", "--daemon-wait", "40s", "--devname", session.deviceName(),
                 "--log-file", logFile().toString(), "--log-file-max-size", "2M", "--log-file-max-backups", "1"));
         try {
-            var launched = runner.run(command, Map.of("RCLONE_RC_USER", "cloudmount", "RCLONE_RC_PASS", password), Duration.ofSeconds(55));
+            var environment = new HashMap<>(AwsS3SignIn.commandEnvironment(paths));
+            environment.put("RCLONE_RC_USER", "cloudmount");
+            environment.put("RCLONE_RC_PASS", password);
+            var launched = runner.run(command, environment, Duration.ofSeconds(55));
             if (launched.exitCode() != 0) throw new IOException("Background mount failed. " + tailLog());
             if (MountTable.owns(target, session.deviceName()))
                 throw new IOException("The background mount did not become ready. " + tailLog());
