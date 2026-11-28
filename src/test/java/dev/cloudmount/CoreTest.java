@@ -28,6 +28,22 @@ class CoreTest {
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(paths.settings())));
         assertFalse(Files.readString(paths.settings()).contains("secret"));
     }
+    @Test void relocatesMissingBundledRcloneAfterProjectRename() throws Exception {
+        String currentBinary = MountSettings.defaults(paths()).rcloneBinary();
+        Assumptions.assumeTrue(!currentBinary.equals("rclone"), "Requires the bundled engine");
+        var store = new SettingsStore(paths());
+        var previous = new MountSettings(temp.resolve("CloudMount/tools/rclone").toString(),
+                temp.resolve("mount").toString(), temp.resolve("cache").toString(), 30, 48, 10);
+        store.save(previous);
+
+        MountSettings migrated = store.load();
+
+        assertEquals(currentBinary, migrated.rcloneBinary());
+        assertEquals(previous.mountPath(), migrated.mountPath());
+        assertEquals(previous.cachePath(), migrated.cachePath());
+        assertEquals(migrated, store.load());
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(paths().settings())));
+    }
     @Test void rejectsNestedCacheAndUnsafeSettings() {
         assertThrows(IllegalArgumentException.class, () -> MountService.validatePaths(temp.resolve("drive"), temp.resolve("drive/cache")));
         assertThrows(IllegalArgumentException.class, () -> MountService.validatePaths(temp.resolve("cache/drive"), temp.resolve("cache")));
