@@ -50,7 +50,7 @@ public final class MountRegistry {
             MountSettings saved = service.activeSettings();
             if (saved == null) saved = new SettingsStore(accounts.paths(other)).load();
             Path otherMount = canonical(Path.of(saved.mountPath())), otherCache = canonical(Path.of(saved.cachePath()));
-            if (overlaps(target, otherMount) || overlaps(cache, otherMount) || overlaps(target, otherCache))
+            if (overlaps(target, otherMount) || overlaps(cache, otherMount) || overlaps(target, otherCache) || overlaps(cache, otherCache))
                 throw new IOException("Mount/cache folders overlap with connection '" + other.name() + "'. Choose separate folders.");
         }
     }

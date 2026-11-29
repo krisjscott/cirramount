@@ -782,7 +782,7 @@ public final class CloudMountApp extends Application {
 
     private void poll() {
         if (closed) return;
-        for (CloudAccount a : List.copyOf(accountListSnapshot())) {
+        for (CloudAccount a : cachedAccounts) {
             MountService service = mounts.service(a);
             if (!service.ownsMount()) continue;
             var flag = polling.computeIfAbsent(a.id(), id -> new AtomicBoolean());
@@ -838,10 +838,6 @@ public final class CloudMountApp extends Application {
                 }
             });
         }
-    }
-
-    private List<CloudAccount> accountListSnapshot() {
-        return cachedAccounts;
     }
 
     private void updateCount() {

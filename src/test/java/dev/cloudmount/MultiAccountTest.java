@@ -90,12 +90,15 @@ class MultiAccountTest {
     }
     @Test void preventsCrossAccountMountAndCacheOverlapIncludingSymlinks() throws Exception {
         var store=new AccountStore(root());var a=store.add("A",Provider.GOOGLE,"");var b=store.add("B",Provider.DROPBOX,"");
-        Path other=Files.createDirectories(temp.resolve("other"));
+        Path other=Files.createDirectories(temp.resolve("other"));Files.createDirectories(temp.resolve("cache-b"));
         new SettingsStore(store.paths(b)).save(settings(other,temp.resolve("cache-b")));
         var registry=new MountRegistry(store,line->{});
         assertThrows(Exception.class,()->registry.validateLocations(a,settings(other.resolve("nested"),temp.resolve("cache-a"))));
+        assertThrows(Exception.class,()->registry.validateLocations(a,settings(temp.resolve("a"),temp.resolve("cache-b/nested"))));
         Path link=temp.resolve("link");Files.createSymbolicLink(link,other);
         assertThrows(Exception.class,()->registry.validateLocations(a,settings(link,temp.resolve("cache-a"))));
+        Path cacheLink=temp.resolve("cache-link");Files.createSymbolicLink(cacheLink,temp.resolve("cache-b"));
+        assertThrows(Exception.class,()->registry.validateLocations(a,settings(temp.resolve("a"),cacheLink)));
         registry.validateLocations(a,settings(temp.resolve("a"),temp.resolve("cache-a")));
     }
     @Test void redactsAdditionalProviderSecretsAndPreservesPasswordWhitespace() {

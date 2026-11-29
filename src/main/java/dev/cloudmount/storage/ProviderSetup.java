@@ -80,14 +80,8 @@ public final class ProviderSetup {
             parameters.put("config_template_file", template.toString());
             parameters.put("config_auth_no_browser", "true");
             parameters.put("cloudmount_cache_id", UUID.randomUUID().toString());
-            Map<String, Object> options = new LinkedHashMap<>();
-            options.put("nonInteractive", true);
-            options.put("obscure", true);
-            Map<String, Object> input = new LinkedHashMap<>();
-            input.put("name", "cloudmount");
-            input.put("type", backend);
-            input.put("parameters", parameters);
-            input.put("opt", options);
+            Map<String, ?> input = Map.of("name", "cloudmount", "type", backend, "parameters", parameters,
+                    "opt", Map.of("nonInteractive", true, "obscure", true));
             String endpoint = "config/create";
             for (int step = 0; step < 100; step++) {
                 JsonNode result = job(rc, endpoint, input, openBrowser);
@@ -107,15 +101,8 @@ public final class ProviderSetup {
                     answer = ask.apply(new Question(name, opt.path("Help").asText(), opt.path("Default").asText(""), opt.path("IsPassword").asBoolean(), opt.path("Required").asBoolean(), opt.path("Exclusive").asBoolean(), List.copyOf(choices)));
                     if (answer == null) throw new CancellationException("Connection setup cancelled.");
                 }
-                options = new LinkedHashMap<>();
-                options.put("nonInteractive", true);
-                options.put("continue", true);
-                options.put("state", state);
-                options.put("result", answer);
-                input = new LinkedHashMap<>();
-                input.put("name", "cloudmount");
-                input.put("parameters", parameters);
-                input.put("opt", options);
+                input = Map.of("name", "cloudmount", "parameters", parameters,
+                        "opt", Map.of("nonInteractive", true, "continue", true, "state", state, "result", answer));
                 endpoint = "config/update";
                 if (step == 99)
                     throw new IOException("The provider setup did not finish. Review its settings and retry.");
