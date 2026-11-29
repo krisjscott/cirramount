@@ -48,7 +48,7 @@ public final class GoogleDriveService {
 
     public boolean hasAccount() {
         try {
-            return Files.readString(paths.credentials()).contains("token = ");
+            return ConfigSecurity.read(paths).contains("token = ");
         } catch (IOException e) {
             return false;
         }
@@ -74,8 +74,9 @@ public final class GoogleDriveService {
             process.destroy();
             throw new IOException("Sign-in is already running.");
         }
-        Path candidate = null;
+        Path staging = null, candidate = null;
         try {
+            staging = PrivateFiles.temporaryDirectory(paths.configDir());
             var result = runner.collect(process, Duration.ofMinutes(5), line -> {
                 var matcher = AUTH_LINK.matcher(line);
                 if (matcher.find()) browser.accept(URI.create(matcher.group()));
@@ -83,14 +84,16 @@ public final class GoogleDriveService {
             if (result.exitCode() != 0)
                 throw new IOException("Google sign-in did not complete. Retry, and check the OAuth client and consent screen settings.");
             String token = extractToken(result.output());
-            candidate = Files.createTempFile(paths.configDir(), ".account-", ".conf");
+            candidate = Files.createTempFile(staging, ".account-", ".conf");
             PrivateFiles.write(candidate, "[cloudmount]\ntype = drive\nscope = drive\ncloudmount_cache_id = " + UUID.randomUUID() + "\nclient_id = " + clientId
                     + "\nclient_secret = " + secret + "\ntoken = " + token + "\n");
             verify(binary, candidate);
-            Files.move(candidate, paths.credentials(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            ConfigSecurity.protect(binary, candidate, paths);
+            PrivateFiles.write(paths.credentials(), Files.readString(candidate));
         } finally {
             login.compareAndSet(process, null);
             if (candidate != null) Files.deleteIfExists(candidate);
+            if (staging != null) Files.deleteIfExists(staging);
         }
     }
 

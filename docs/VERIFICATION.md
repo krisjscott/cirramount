@@ -1,5 +1,13 @@
 # Verification
 
+## Keyring, login mount and packaging source update (2026-11-29)
+
+`mvn -q test` passed when run with permission for the test suite's local loopback sockets. The focused `ConfigSecurityTest` exercised rclone config encryption, keyring command retrieval, reopening the encrypted config and removal of the synthetic keyring entries. `AutoMountStoreTest` exercised per-account preferences and rollback when systemd enable fails. The headless `./run.sh --mount-enabled` command exited successfully with isolated empty XDG directories. `systemd-analyze verify packaging/cirramount-automount.service` passed.
+
+The amd64 Debian package built with the new unit and `libsecret-tools` dependency. Its archive metadata and contents were inspected; an isolated Xvfb smoke run reached the UI. RPM and arm64 builds remain unverified because this host has no `rpmbuild` or arm64 builder. The host also lacks `/dev/fuse`, so a live auto-mounted FUSE connection was not tested. A production Google OAuth client and Google's verification are still outstanding.
+
+The host has no installed `secret-tool` or desktop Secret Service for a real keyring exchange. The keyring integration test used a synthetic `secret-tool` executable; a real GNOME Keyring/KWallet session remains to be tested. The test fallback deliberately leaves plaintext configs on systems without the keyring tool, and the UI reports that state.
+
 Validated on this Linux Mint amd64 host with Java 25.0.2, JavaFX 25.0.2 and bundled rclone 1.76.0.
 
 ## Multi-connection release
@@ -31,6 +39,6 @@ The S3-compatible setup now labels its fields for the non-AWS provider and requi
 
 Real Google, Microsoft and Dropbox consent/token exchange, actual cloud transfers, AWS IAM permissions, arbitrary S3-compatible endpoints and live SFTP host-key/authentication behavior require user accounts/servers and were not exercised. SFTP fields and host-key-file validation are implemented; the seven forms do not expose every rclone advanced option.
 
-The existing user's configuration and daemon are not used by tests or migrated. The legacy account remains at its original paths. There is no automatic mount-at-login/systemd mode or distribution installer.
+The existing user's configuration and daemon were not used by these earlier tests or migrated. The legacy account remains at its original paths. At the time of this earlier release, there was no automatic mount-at-login/systemd mode or distribution installer.
 
 Quota is shown only when the provider reports it. S3 commonly has no fixed account capacity. FUSE filesystem values on an unsupported provider must not be treated as measured cloud quota. Nemo 6.6.3 explicitly disables sidebar bars for no-volume mounts; the optional source patch applies to that version but has not been built or installed.

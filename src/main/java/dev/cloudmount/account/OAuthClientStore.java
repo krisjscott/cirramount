@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.cloudmount.config.*;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.*;
 import java.util.Map;
 
@@ -22,10 +23,13 @@ public final class OAuthClientStore {
         if (id != null && secret != null) return new Client(id, secret);
         Path saved = paths.configDir().resolve("google-oauth.json");
         if (Files.exists(saved)) return read(saved);
+        try (InputStream bundled = getClass().getResourceAsStream("/dev/cloudmount/google-oauth.json")) {
+            if (bundled != null) return read(new String(bundled.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
         // Reuse this app's already-authorized desktop client without exposing it in text fields.
         if (Files.exists(paths.credentials())) {
             String savedId = "", savedSecret = "";
-            for (String line : Files.readAllLines(paths.credentials())) {
+            for (String line : ConfigSecurity.read(paths).lines().toList()) {
                 String[] entry = line.split("=", 2);
                 if (entry.length != 2) continue;
                 if (entry[0].strip().equals("client_id")) savedId = entry[1].strip();
@@ -45,10 +49,19 @@ public final class OAuthClientStore {
     private Client read(Path source) throws IOException {
         try {
             if (Files.size(source) > 65536) throw new IOException();
-            var installed = json.readTree(Files.readString(source)).path("installed");
-            return new Client(installed.path("client_id").asText(), installed.path("client_secret").asText());
+            return read(Files.readString(source));
         } catch (Exception e) {
             throw new IOException("Could not read Desktop app credentials. Download the OAuth client JSON from Google Cloud and try again.");
+        }
+    }
+
+    private Client read(String source) throws IOException {
+        try {
+            if (source.length() > 65536) throw new IOException();
+            var installed = json.readTree(source).path("installed");
+            return new Client(installed.path("client_id").asText(), installed.path("client_secret").asText());
+        } catch (Exception e) {
+            throw new IOException("Could not read the bundled Google Desktop OAuth client. Check the release build configuration.", e);
         }
     }
 

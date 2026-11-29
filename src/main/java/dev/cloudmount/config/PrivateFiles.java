@@ -24,4 +24,15 @@ public final class PrivateFiles {
             Files.deleteIfExists(temp);
         }
     }
+
+    /** OAuth and provider setup can briefly hold unencrypted tokens; stage them in a user runtime filesystem. */
+    public static Path temporaryDirectory(Path fallback) throws IOException {
+        String runtime = System.getenv("XDG_RUNTIME_DIR");
+        Path base = runtime != null && !runtime.isBlank() ? Path.of(runtime) : Path.of("/dev/shm");
+        if (!Files.isDirectory(base) || !Files.isWritable(base)) base = Path.of("/dev/shm");
+        if (!Files.isDirectory(base) || !Files.isWritable(base)) base = fallback;
+        Path directory = Files.createTempDirectory(base, ".cirramount-");
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        return directory;
+    }
 }

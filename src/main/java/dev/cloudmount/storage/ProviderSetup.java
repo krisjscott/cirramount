@@ -37,7 +37,7 @@ public final class ProviderSetup {
                                  Function<Question, String> ask, Consumer<URI> openBrowser) throws Exception {
         cancelled.set(false);
         PrivateFiles.directory(paths.configDir());
-        Path temporary = Files.createTempDirectory(paths.configDir(), ".setup-");
+        Path temporary = PrivateFiles.temporaryDirectory(paths.configDir());
         Process server = null;
         try {
             Path candidate = temporary.resolve("rclone.conf"), template = temporary.resolve("oauth-response.html");
@@ -133,7 +133,8 @@ public final class ProviderSetup {
                 PrivateFiles.write(candidate, config);
             }
             check();
-            Files.move(candidate, paths.credentials(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            ConfigSecurity.protect(binary, candidate, paths);
+            PrivateFiles.write(paths.credentials(), Files.readString(candidate));
         } finally {
             if (server != null) {
                 server.destroy();

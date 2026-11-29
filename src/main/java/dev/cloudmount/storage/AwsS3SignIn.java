@@ -3,6 +3,7 @@ package dev.cloudmount.storage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.cloudmount.config.AppPaths;
+import dev.cloudmount.config.ConfigSecurity;
 import dev.cloudmount.config.PrivateFiles;
 import dev.cloudmount.rclone.CommandRunner;
 
@@ -129,7 +130,7 @@ public final class AwsS3SignIn {
         if (!Files.exists(paths.credentials())) return Optional.empty();
         String profile = "", region = "";
         boolean awsLogin = false;
-        for (String line : Files.readAllLines(paths.credentials())) {
+        for (String line : ConfigSecurity.read(paths).lines().toList()) {
             String[] pair = line.split("=", 2);
             if (pair.length != 2) continue;
             switch (pair[0].strip()) {

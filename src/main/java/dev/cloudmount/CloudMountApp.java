@@ -30,6 +30,7 @@ import java.util.function.*;
 public final class CloudMountApp extends Application {
     private final AppPaths root = AppPaths.system();
     private final AccountStore accounts = new AccountStore(root);
+    private final AutoMountStore autoMount = new AutoMountStore(root);
     private final ExecutorService io = Executors.newVirtualThreadPerTaskExecutor();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
         var t = new Thread(r, "mount-poller");
@@ -140,9 +141,22 @@ public final class CloudMountApp extends Application {
         stage.show();
         task("Loading connections…", () -> {
             var list = accounts.list();
+            Set<String> enabled = autoMount.enabled();
             for (var a : list) {
                 try {
                     if (mounts.service(a).restore()) statuses.put(a.id(), "Mounted in background");
+                    else {
+                        var scoped = accounts.paths(a);
+                        var saved = new SettingsStore(scoped).load();
+                        if (ConfigSecurity.available() && Files.exists(scoped.credentials()) && !ConfigSecurity.encrypted(scoped.credentials())) {
+                            ConfigSecurity.protectExisting(saved.rcloneBinary(), scoped);
+                            log(a.name() + ": Local credentials protected by the desktop keyring.");
+                        }
+                        if (enabled.contains(a.id())) {
+                            mounts.mount(a, saved);
+                            statuses.put(a.id(), "Mounted in background");
+                        }
+                    }
                 } catch (Exception e) {
                     statuses.put(a.id(), "Needs attention");
                     log(a.name() + ": " + e.getMessage());
@@ -312,7 +326,11 @@ public final class CloudMountApp extends Application {
             Button cancel = button("Cancel setup", "quiet", setup::cancel);
             cancel.visibleProperty().bind(configuring);
             cancel.managedProperty().bind(configuring);
-            VBox connection = panel("Connection", connectionState, connect, browserLink, cancel, verify, new Separator(), remove, deleteLocal);
+            String security = !configured.get() ? "" : ConfigSecurity.encrypted(paths.credentials())
+                    ? "Credentials encrypted; unlock your desktop keyring to reconnect."
+                    : "Local credentials are not encrypted. Install libsecret tools and unlock your desktop keyring, then reopen CirraMount.";
+            VBox connection = panel("Connection", connectionState, connect, browserLink, cancel, verify,
+                    wrap(security, "help"), new Separator(), remove, deleteLocal);
             if (a.provider() == Provider.GOOGLE) {
                 Button client = button("Google app setup…", "quiet", this::importGoogleClient);
                 client.disableProperty().bind(busy);
@@ -359,7 +377,27 @@ public final class CloudMountApp extends Application {
             }
         });
         save.disableProperty().bind(busy.or(owned));
-        return panel("Mount & cache", field("Mount folder", browse(mountPath)), field("Cache folder", browse(cachePath)), limits, wrap("Cache is separate from cloud quota. Pending writes can exceed the budget; keep local disk space available.", "help"), field("rclone executable", binary), save);
+        boolean enabled;
+        try {
+            enabled = autoMount.isEnabled(a);
+        } catch (Exception e) {
+            enabled = false;
+            log("Could not read mount-at-login preference: " + e.getMessage());
+        }
+        boolean next = !enabled;
+        Button auto = button(enabled ? "Mount at login: On" : "Mount at login: Off", "secondary", () ->
+                task("Updating mount at login…", () -> {
+                    autoMount.setEnabled(a, next);
+                    return null;
+                }, v -> {
+                    show(a);
+                    message(next ? "This connection will mount at your next login." : "This connection will no longer mount at login.", false);
+                }));
+        auto.disableProperty().bind(busy.or(configured.not()));
+        return panel("Mount & cache", field("Mount folder", browse(mountPath)), field("Cache folder", browse(cachePath)), limits,
+                wrap("Cache is separate from cloud quota. Pending writes can exceed the budget; keep local disk space available.", "help"),
+                field("rclone executable", binary), save, new Separator(), auto,
+                wrap("Auto mount starts in your desktop login session. An unlocked desktop keyring is needed for protected connections.", "help"));
     }
 
     private VBox transfers() {
@@ -646,6 +684,7 @@ public final class CloudMountApp extends Application {
         theme(confirm);
         confirm.initOwner(stage);
         if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) task("Removing connection…", () -> {
+            autoMount.remove(a);
             accounts.remove(a);
             return null;
         }, v -> {
@@ -665,6 +704,7 @@ public final class CloudMountApp extends Application {
         confirm.getButtonTypes().setAll(ButtonType.CANCEL, ButtonType.OK);
         if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK)
             task("Deleting local data for " + a.name() + "…", () -> {
+                autoMount.remove(a);
                 accounts.removeWithLocalData(a);
                 return null;
             }, v -> {

@@ -12,7 +12,7 @@ sudo apt install ./cirramount_0.2.0_amd64.deb
 cirramount
 ```
 
-The package bundles Java 25, JavaFX and rclone. A desktop launcher is also installed. `apt` installs the declared Linux libraries and `fuse3` dependency. The published 0.2.0 package predates the AWS browser sign-in flow described below; use a current source build for that flow.
+The package bundles Java 25, JavaFX and rclone. A desktop launcher is also installed. `apt` installs the declared Linux libraries, `fuse3` and `libsecret-tools`. The published 0.2.0 package predates the AWS browser sign-in, keyring protection and auto-mount changes described below; use a current source build for those flows.
 
 ## Run from source
 
@@ -31,7 +31,7 @@ An `Unsupported major.minor version 67.0` error means an older Java runtime is l
 
 The host needs `/dev/fuse` and `fusermount3` (the distribution's `fuse3` package on Debian/Ubuntu/Mint). Run CirraMount as your normal user.
 
-To build an amd64 Debian package from this checkout, run `scripts/package-deb.sh 0.2.0`. Set `CIRRAMOUNT_RUNTIME_DIR` to an existing Java 25 runtime to bundle that runtime; otherwise the script creates one with `jlink`. The package and checksum are written to `target/release/`.
+To build a Debian package on x86_64 or arm64, run `scripts/package-deb.sh 0.2.0`. On a Fedora-compatible build host with `rpmbuild`, run `scripts/package-rpm.sh 0.2.0`. Use `scripts/setup-rclone.sh` to install the matching rclone binary first. Set `CIRRAMOUNT_RUNTIME_DIR` to an existing matching Java 25 runtime to bundle that runtime; otherwise the scripts create one with `jlink`. Packages and checksums are written to `target/release/`. Only the amd64 Debian path has been built and smoke tested here; see [distribution and footprint](docs/DISTRIBUTION_AND_FOOTPRINT.md).
 
 ## Add connections
 
@@ -65,7 +65,7 @@ Do not enter an AWS root or IAM console password into CirraMount. For Amazon S3,
 
 Create a Google Cloud project, enable Drive API, configure consent and create an OAuth client of type **Desktop app**. If in testing, add each signing-in Google account to the test-user list. See the [official client guide](https://rclone.org/drive/#making-your-own-client-id).
 
-Import the downloaded JSON with **Google app setup…**. Only `installed` Desktop credentials are accepted. Alternatively provision `CLOUDMOUNT_GOOGLE_CLIENT_ID` and `CLOUDMOUNT_GOOGLE_CLIENT_SECRET`. The sign-in button uses environment credentials, private `google-oauth.json`, or the client from the legacy Google account, in that order, with the selected account client as a fallback. It does not open client ID/secret fields. If app setup is missing, the app gives a one-time setup message; **Google app setup…** remains available separately. This release requires your own Google OAuth client. Google verification of the app's consent screen or website does not automatically provide a Desktop OAuth client or fill these values; a public build must include the app owner's Desktop client configuration to avoid asking each user to provide one.
+Import the downloaded JSON with **Google app setup…**. Only `installed` Desktop credentials are accepted. Alternatively provision `CLOUDMOUNT_GOOGLE_CLIENT_ID` and `CLOUDMOUNT_GOOGLE_CLIENT_SECRET`. The sign-in button uses environment credentials, private `google-oauth.json`, an optional client bundled by the package builder, or the client from the legacy Google account, in that order, with the selected account client as a fallback. It does not open client ID/secret fields. The publisher can bundle a Desktop client using `CIRRAMOUNT_GOOGLE_OAUTH_JSON` during packaging. No publisher client is currently supplied, so this source build still requires one-time app setup. Google verification of the website alone does not fill these values. See [Google OAuth release preparation](docs/GOOGLE_OAUTH_RELEASE.md).
 
 Full Drive scope enables ordinary file reads, uploads, renames and deletes. No real account credentials ship with the app. OneDrive and Dropbox can use rclone's built-in client or custom app credentials.
 
@@ -75,7 +75,7 @@ The original root `rclone.conf`, settings and mount-session descriptor are disco
 
 ## Background mounts, cache and transfers
 
-Closing the window leaves all mounted connections and uploads running. Reopen the app to reconnect to them. **Unmount** affects only the selected connection. There is no automatic mount-at-login/reboot or installed systemd service; logout behavior follows the host session policy.
+Closing the window leaves all mounted connections and uploads running. Reopen the app to reconnect to them. **Unmount** affects only the selected connection. Current packages install a user systemd unit; the **Mount at login** control enables it for chosen connections. It starts after user login and retries failures, including a locked keyring. It does not mount before login or enable systemd lingering. The published 0.2.0 package does not contain this unit.
 
 New connections default to a unique `~/Cloud/<name>-<id>` mount folder, a private cache base, 20 GiB cache budget, 72-hour unused age and five-second write-back delay. `full` VFS caching stages writes locally, then uploads after file close and the delay. Cache size is a target, not a hard limit: pending/open files can exceed it. Keep local free space available; rclone also targets 1 GiB minimum free space.
 
@@ -92,17 +92,18 @@ If a daemon stops unexpectedly, keep its cache and recovery state. Do not kill a
 | Location under XDG directories | Contents |
 | --- | --- |
 | `config/cloudmount/accounts/<id>/account.json` | Name, provider and remote folder; no credentials |
-| `config/cloudmount/accounts/<id>/rclone.conf` | That connection's provider credentials/tokens |
+| `config/cloudmount/accounts/<id>/rclone.conf` | That connection's provider credentials/tokens; encrypted when desktop keyring integration succeeds |
 | `config/cloudmount/accounts/<id>/settings.json` | Mount/cache preferences |
-| `state/cloudmount/accounts/<id>/mount-session.json` | Private RC password, mount path and verified engine identity |
+| `state/cloudmount/accounts/<id>/mount-session.json` | Mount path and verified engine identity; new sessions keep their RC password in the keyring when available |
 | `state/cloudmount/accounts/<id>/rclone.log` | Private engine log, rotated at 2 MiB |
 | `cache/cloudmount/accounts/<id>/` or chosen cache folder | Retained file data and pending writes, separated by cache identity |
 | `config/cloudmount/google-oauth.json` | Optional shared Google Desktop app client |
+| `config/cloudmount/auto-mount.json` | Connections opted into login mounting |
 | `config/cloudmount/app.lock` | Single-window lock |
 
 Here `config`, `cache` and `state` mean `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME`, defaulting to `~/.config`, `~/.cache` and `~/.local/state`. Relative XDG values are ignored. The legacy account retains its original files directly under `cloudmount/` in each directory. Existing `cloudmount` data paths, environment variables and test properties remain unchanged for compatibility.
 
-Configuration directories use `0700`, files use `0600`, and replacement writes are atomic. **rclone credentials are not encrypted at rest**; password obscuring is not encryption. Keep config and session files private. The app does not change `~/.config/rclone/rclone.conf`. Keys/passwords are sent to setup through authenticated loopback RC, never as process arguments. Mount RC uses a generated password; process PID/start time and FUSE device identity are verified before stopping a saved engine.
+Configuration directories use `0700`, files use `0600`, and replacement writes are atomic. When `/usr/bin/secret-tool` and an unlocked desktop Secret Service are available, new rclone configs are encrypted with rclone's config encryption; its password lives in the keyring. Existing unmounted configs are encrypted on app startup, while active mounts are left running and can be migrated after unmount and reopen. New mount control passwords also live in the keyring. The connection panel reports if a config is still unencrypted. Without keyring tools, the app retains the prior owner-only plaintext format; this is a visible fallback, not equivalent protection. Temporary provider tokens use the user runtime directory or `/dev/shm` where available. Cloud file cache contents are not encrypted by this feature. The app does not change `~/.config/rclone/rclone.conf` or AWS CLI's files under `~/.aws`. Keys/passwords are sent to setup through authenticated loopback RC, never as process arguments. Process PID/start time and FUSE device identity are verified before stopping a saved engine.
 
 **Remove connection** is available only while unmounted and removes its saved credentials/profile. Cloud files and local cache stay intact. Revoke provider authorization separately if needed. Failed/cancelled setup leaves previous credentials untouched; replacement happens only after a real directory read succeeds.
 
@@ -135,4 +136,4 @@ xvfb-run -a env XDG_CONFIG_HOME=/tmp/cirramount-preview/config \
 
 ## Engine provenance
 
-`tools/rclone` is official rclone 1.76.0 Linux amd64, MIT licensed (`tools/RCLONE-LICENSE.txt`). The archive SHA-256 matched published HTTPS SHA256SUMS: `b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7`. `scripts/setup-rclone.sh` fetches the pinned release. Other CPU architectures need the matching engine. [rclone documentation](https://rclone.org/).
+`tools/rclone` in this checkout is official rclone 1.76.0 Linux amd64, MIT licensed (`tools/RCLONE-LICENSE.txt`). The archive SHA-256 matched published HTTPS SHA256SUMS: `b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7`. `scripts/setup-rclone.sh` fetches the pinned release for the current supported CPU. [rclone documentation](https://rclone.org/).

@@ -1,0 +1,13 @@
+[Unit]
+Description=Mount enabled CirraMount connections at login
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/cirramount --mount-enabled
+TimeoutStartSec=5min
+Restart=on-failure
+RestartSec=30s
+
+[Install]
+WantedBy=default.target

@@ -70,6 +70,7 @@ public final class AccountStore {
         if (a.id().equals("legacy")) PrivateFiles.write(root.configDir().resolve("legacy-removed"), "removed\n");
         Files.deleteIfExists(paths(a).credentials());
         Files.deleteIfExists(descriptor(a));
+        ConfigSecurity.forget(paths(a));
     }
 
     /** Removes this profile and its identifiable local data. Provider files are never touched. */
@@ -86,7 +87,7 @@ public final class AccountStore {
         } else if (Files.exists(scoped.credentials())) {
             // A custom cache base may contain unrelated files. Only the UUID namespace
             // created for this connection is owned by CirraMount.
-            String id = Files.readString(scoped.credentials()).lines()
+            String id = ConfigSecurity.read(scoped).lines()
                     .filter(line -> line.startsWith("cloudmount_cache_id = "))
                     .map(line -> line.substring("cloudmount_cache_id = ".length()).strip())
                     .findFirst().orElse("");
@@ -108,6 +109,7 @@ public final class AccountStore {
             deleteTree(scoped.stateDir());
             deleteTree(scoped.configDir());
         }
+        ConfigSecurity.forget(scoped);
     }
 
     private static void deleteTree(Path path) throws IOException {

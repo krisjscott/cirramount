@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 // Mounts are independent rclone daemons. The window only controls them.
 
 public final class MountService {
+    private static final String KEYRING_PASSWORD = "keyring";
     private final AppPaths paths;
     private final CommandRunner runner;
     private final Consumer<String> log;
@@ -40,9 +41,10 @@ public final class MountService {
 
     private static void validateSession(MountSession saved) throws IOException {
         try {
-            if (saved.version() != 1 || saved.settings() == null || !Path.of(saved.mountPath()).isAbsolute()
+            if ((saved.version() != 1 && saved.version() != 2) || saved.settings() == null || !Path.of(saved.mountPath()).isAbsolute()
                     || !saved.deviceName().matches("CloudMount-[0-9a-f-]{36}") || saved.port() < 1
-                    || saved.port() > 65535 || saved.password().length() < 32) throw new IllegalArgumentException();
+                    || saved.port() > 65535 || !(saved.password().length() >= 32 || (saved.version() == 2 && saved.password().equals(KEYRING_PASSWORD))))
+                throw new IllegalArgumentException();
             saved.settings().validate();
         } catch (RuntimeException e) {
             throw new IOException("Saved background mount information is invalid. Keep the cache and inspect the mount before starting another.", e);
@@ -127,6 +129,8 @@ public final class MountService {
         if (!Files.exists(sessionFile())) return false;
         MountSession saved = json.readValue(sessionFile().toFile(), MountSession.class);
         validateSession(saved);
+        if (saved.version() == 2 && saved.password().equals(KEYRING_PASSWORD))
+            saved = saved.withPassword(2, ConfigSecurity.loadMountPassword(paths));
         Path target = Path.of(saved.mountPath());
         if (!MountTable.mounted(target) && !processMatches(saved) && !starting(saved)) {
             Files.delete(sessionFile());
@@ -137,6 +141,10 @@ public final class MountService {
             throw new IOException("Another filesystem now uses the saved mount folder. CirraMount will not control it.");
         session = saved;
         rc = new RcClient(saved.port(), saved.password());
+        if (saved.version() == 1 && ConfigSecurity.available()) {
+            session = saved.withPassword(2, saved.password());
+            saveSession();
+        }
         if (processMatches(saved) || saved.pid() == 0) {
             try {
                 bindProcess();
@@ -167,7 +175,7 @@ public final class MountService {
         }
         if (!Files.isWritable(target) || !Files.isWritable(cache))
             throw new IOException("Mount and cache folders must be writable.");
-        String cacheId = Files.readString(paths.credentials()).lines().filter(line -> line.startsWith("cloudmount_cache_id = "))
+        String cacheId = ConfigSecurity.read(paths).lines().filter(line -> line.startsWith("cloudmount_cache_id = "))
                 .map(line -> line.substring("cloudmount_cache_id = ".length()).strip()).findFirst()
                 .orElseThrow(() -> new IOException("Sign in again to initialize this account's cache identity."));
         UUID.fromString(cacheId);
@@ -182,9 +190,15 @@ public final class MountService {
             port = reservation.getLocalPort();
         }
         String password = UUID.randomUUID().toString() + UUID.randomUUID();
-        session = new MountSession(1, canonical, target.toString(), "CloudMount-" + UUID.randomUUID(), port, password, 0, 0);
+        session = new MountSession(ConfigSecurity.available() ? 2 : 1, canonical, target.toString(), "CloudMount-" + UUID.randomUUID(), port, password, 0, 0);
         rc = new RcClient(port, password);
-        saveSession();
+        try {
+            saveSession();
+        } catch (IOException e) {
+            session = null;
+            rc = null;
+            throw e;
+        }
         PrivateFiles.write(logFile(), "");
         var command = new ArrayList<>(command(effective, paths.credentials(), target, port));
         command.set(2, remote);
@@ -289,10 +303,22 @@ public final class MountService {
     }
 
     private void saveSession() throws IOException {
-        PrivateFiles.write(sessionFile(), json.writerWithDefaultPrettyPrinter().writeValueAsString(session));
+        MountSession persisted = session;
+        if (session.version() == 2) {
+            ConfigSecurity.saveMountPassword(paths, session.password());
+            persisted = session.withPassword(2, KEYRING_PASSWORD);
+        }
+        PrivateFiles.write(sessionFile(), json.writerWithDefaultPrettyPrinter().writeValueAsString(persisted));
     }
 
     private void clear() throws IOException {
+        if (session != null && session.version() == 2) {
+            try {
+                ConfigSecurity.forgetMountPassword(paths);
+            } catch (IOException e) {
+                log.accept("Mount stopped, but its old control key could not be removed from the desktop keyring.");
+            }
+        }
         Files.deleteIfExists(sessionFile());
         session = null;
         rc = null;

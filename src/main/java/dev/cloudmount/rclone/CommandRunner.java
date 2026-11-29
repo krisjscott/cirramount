@@ -1,6 +1,9 @@
 package dev.cloudmount.rclone;
 
+import dev.cloudmount.config.ConfigSecurity;
+
 import java.io.*;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
@@ -26,6 +29,13 @@ public final class CommandRunner {
         env.forEach((key, value) -> {
             if (!key.equals(CLEAN_AWS_ENV) && !(cleanAws && key.startsWith("AWS_"))) builder.environment().put(key, value);
         });
+        int config = args.indexOf("--config");
+        if (config >= 0 && config + 1 < args.size() && !builder.environment().containsKey("RCLONE_PASSWORD_COMMAND")) {
+            Path file = Path.of(args.get(config + 1));
+            if (ConfigSecurity.encrypted(file)) {
+                builder.environment().putAll(ConfigSecurity.environment(file.toAbsolutePath().getParent()));
+            }
+        }
         Process process = builder.start();
         process.getOutputStream().close();
         return process;
