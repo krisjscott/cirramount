@@ -4,7 +4,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 source scripts/java-runtime.sh
 
 version="${1:?Usage: scripts/package-deb.sh VERSION}"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a numeric release version, such as 0.2.0.' >&2; exit 1; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a numeric release version, such as 0.3.0.' >&2; exit 1; }
 case "$(uname -m)" in
   x86_64) arch=amd64; rclone_arch=amd64 ;;
   aarch64|arm64) arch=arm64; rclone_arch=arm64 ;;

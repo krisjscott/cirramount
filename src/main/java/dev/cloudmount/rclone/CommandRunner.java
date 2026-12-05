@@ -16,7 +16,8 @@ public final class CommandRunner {
     }
 
     public static String redact(String value) {
-        return value.replaceAll("(?i)(access_token|refresh_token|client_secret|secret_access_key|session_token|access_key_id|key_file_pass|authorization|password|pass)([\\\"\\s:=]+)[^\\s,}\\\"]+", "$1$2[redacted]")
+        return value.replaceAll("(?i)((?:access_token|refresh_token|client_secret|secret_access_key|session_token|access_key_id|key_file_pass|authorization|password|pass)\\\"?\\s*[:=]\\s*\\\")(?:\\\\.|[^\\\"\\\\])*(\\\")", "$1[redacted]$2")
+                .replaceAll("(?i)(access_token|refresh_token|client_secret|secret_access_key|session_token|access_key_id|key_file_pass|authorization|password|pass)([\\\"\\s:=]+)[^\\s,}\\\"]+", "$1$2[redacted]")
                 .replaceAll("http://(?:127\\.0\\.0\\.1|localhost):53682/auth\\?[^\\s]+", "[browser sign-in link]");
     }
 

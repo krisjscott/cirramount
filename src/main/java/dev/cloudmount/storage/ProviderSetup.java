@@ -87,7 +87,7 @@ public final class ProviderSetup {
                 JsonNode result = job(rc, endpoint, input, openBrowser);
                 String error = result.path("Error").asText("");
                 if (!error.isBlank())
-                    throw new IOException("The provider rejected these settings. Review the account details and try again.");
+                    throw new IOException("Provider setup failed. " + CommandRunner.redact(error));
                 String state = result.path("State").asText("");
                 if (state.isBlank()) break;
                 JsonNode opt = result.path("Option");

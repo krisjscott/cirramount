@@ -131,8 +131,8 @@ class CoreTest {
         assertFalse(child.isAlive());
     }
     @Test void redactsCredentialsAndBrowserState() {
-        String output = CommandRunner.redact("{\"refresh_token\":\"private-value\",\"client_secret\":\"also-private\"} http://127.0.0.1:53682/auth?state=private");
-        assertFalse(output.contains("private-value")); assertFalse(output.contains("also-private")); assertFalse(output.contains("state=private"));
+        String output = CommandRunner.redact("{\"refresh_token\":\"private-value\",\"client_secret\":\"also-private\",\"password\":\"two secret words\"} pass = \"quoted secret phrase\" http://127.0.0.1:53682/auth?state=private");
+        assertFalse(output.contains("private-value")); assertFalse(output.contains("also-private")); assertFalse(output.contains("two secret words")); assertFalse(output.contains("quoted secret phrase")); assertFalse(output.contains("state=private"));
     }
     @Test void loginSavesOnlyVerifiedAccountAndPreservesExistingAccountOnFailure() throws Exception {
         Path fake = temp.resolve("fake-rclone");

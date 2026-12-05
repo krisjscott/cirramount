@@ -1,5 +1,9 @@
 # Verification
 
+## v0.3.0 release (2026-12-06)
+
+The Maven suite passed with local loopback access: 41 tests passed and two opt-in FUSE tests were skipped. The amd64 Debian package passed checksum and metadata checks and launched under isolated Xvfb with a captured 1280×900 screenshot. The published package includes the login mount systemd unit and keyring dependency. Live cloud sign-in, hardware FUSE mounting, arm64 and RPM packaging were not exercised for this release.
+
 ## Keyring, login mount and packaging source update (2026-11-29)
 
 `mvn -q test` passed when run with permission for the test suite's local loopback sockets. The focused `ConfigSecurityTest` exercised rclone config encryption, keyring command retrieval, reopening the encrypted config and removal of the synthetic keyring entries. `AutoMountStoreTest` exercised per-account preferences and rollback when systemd enable fails. The headless `./run.sh --mount-enabled` command exited successfully with isolated empty XDG directories. `systemd-analyze verify packaging/cirramount-automount.service` passed.

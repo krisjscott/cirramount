@@ -1,6 +1,6 @@
 # Distribution and footprint
 
-The Debian script now builds on x86_64 (`amd64`) or aarch64 (`arm64`) hosts and verifies that the bundled rclone binary matches the host. `scripts/setup-rclone.sh` already fetches either pinned engine. The RPM script targets Fedora-compatible package names on the same two architectures and requires `rpmbuild`. ARM and RPM artifacts need native builders and installation checks before publishing; neither was available on the current x86_64 Debian host. The existing public v0.2.0 release remains amd64 Debian only.
+The Debian script builds on x86_64 (`amd64`) or aarch64 (`arm64`) hosts and verifies that the bundled rclone binary matches the host. `scripts/setup-rclone.sh` fetches the pinned engine for either CPU. The RPM script targets Fedora-compatible package names on the same two architectures and requires `rpmbuild`. ARM and RPM artifacts need native builders and installation checks before publishing; neither was available on the current x86_64 Debian host. The v0.3.0 release is amd64 Debian only.
 
 An AppImage remains a prototype candidate. CirraMount needs `/dev/fuse` for its host-visible mount, and many AppImage environments also need FUSE to run the image. Flatpak needs a separate host-mount feasibility test because its sandbox limits filesystem and device access. AUR packaging can follow once native artifacts are stable.
 

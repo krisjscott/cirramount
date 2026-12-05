@@ -4,15 +4,15 @@ CirraMount provides Linux desktop cloud mounts built with Java 25, JavaFX and rc
 
 ## Install on Linux amd64
 
-Download `cirramount_0.2.0_amd64.deb` and its `.sha256` file from [GitHub Releases](https://github.com/krisjscott/cirramount/releases), then verify and install:
+Download `cirramount_0.3.0_amd64.deb` and its `.sha256` file from [GitHub Releases](https://github.com/krisjscott/cirramount/releases), then verify and install:
 
 ```bash
-sha256sum -c cirramount_0.2.0_amd64.deb.sha256
-sudo apt install ./cirramount_0.2.0_amd64.deb
+sha256sum -c cirramount_0.3.0_amd64.deb.sha256
+sudo apt install ./cirramount_0.3.0_amd64.deb
 cirramount
 ```
 
-The package bundles Java 25, JavaFX and rclone. A desktop launcher is also installed. `apt` installs the declared Linux libraries, `fuse3` and `libsecret-tools`. The published 0.2.0 package predates the AWS browser sign-in, keyring protection and auto-mount changes described below; use a current source build for those flows.
+The package bundles Java 25, JavaFX and rclone. A desktop launcher is also installed. `apt` installs the declared Linux libraries, `fuse3` and `libsecret-tools`.
 
 ## Run from source
 
@@ -31,7 +31,7 @@ An `Unsupported major.minor version 67.0` error means an older Java runtime is l
 
 The host needs `/dev/fuse` and `fusermount3` (the distribution's `fuse3` package on Debian/Ubuntu/Mint). Run CirraMount as your normal user.
 
-To build a Debian package on x86_64 or arm64, run `scripts/package-deb.sh 0.2.0`. On a Fedora-compatible build host with `rpmbuild`, run `scripts/package-rpm.sh 0.2.0`. Use `scripts/setup-rclone.sh` to install the matching rclone binary first. Set `CIRRAMOUNT_RUNTIME_DIR` to an existing matching Java 25 runtime to bundle that runtime; otherwise the scripts create one with `jlink`. Packages and checksums are written to `target/release/`. Only the amd64 Debian path has been built and smoke tested here; see [distribution and footprint](docs/DISTRIBUTION_AND_FOOTPRINT.md).
+To build a Debian package on x86_64 or arm64, run `scripts/package-deb.sh 0.3.0`. On a Fedora-compatible build host with `rpmbuild`, run `scripts/package-rpm.sh 0.3.0`. Use `scripts/setup-rclone.sh` to install the matching rclone binary first. Set `CIRRAMOUNT_RUNTIME_DIR` to an existing matching Java 25 runtime to bundle that runtime; otherwise the scripts create one with `jlink`. Packages and checksums are written to `target/release/`. Only the amd64 Debian path has been built and smoke tested here; see [distribution and footprint](docs/DISTRIBUTION_AND_FOOTPRINT.md).
 
 ## Add connections
 
@@ -75,7 +75,7 @@ The original root `rclone.conf`, settings and mount-session descriptor are disco
 
 ## Background mounts, cache and transfers
 
-Closing the window leaves all mounted connections and uploads running. Reopen the app to reconnect to them. **Unmount** affects only the selected connection. Current packages install a user systemd unit; the **Mount at login** control enables it for chosen connections. It starts after user login and retries failures, including a locked keyring. It does not mount before login or enable systemd lingering. The published 0.2.0 package does not contain this unit.
+Closing the window leaves all mounted connections and uploads running. Reopen the app to reconnect to them. **Unmount** affects only the selected connection. Current packages install a user systemd unit; the **Mount at login** control enables it for chosen connections. It starts after user login and retries failures, including a locked keyring. It does not mount before login or enable systemd lingering.
 
 New connections default to a unique `~/Cloud/<name>-<id>` mount folder, a private cache base, 20 GiB cache budget, 72-hour unused age and five-second write-back delay. `full` VFS caching stages writes locally, then uploads after file close and the delay. Cache size is a target, not a hard limit: pending/open files can exceed it. Keep local free space available; rclone also targets 1 GiB minimum free space.
 
